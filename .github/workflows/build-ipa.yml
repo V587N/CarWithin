@@ -13,7 +13,7 @@ on:
 jobs:
   build:
     # Xcode 26 需要 macOS 15.6+；这里用 macOS 26 镜像（自带 Xcode 26）
-    runs-on: macos-26
+    runs-on: macos-15
 
     steps:
       - name: 检出代码
