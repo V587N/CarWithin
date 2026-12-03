@@ -152,7 +152,7 @@ enum MotorcycleProfile: String, CaseIterable {
         let bitrate: Int
         switch self {
         case .ns150la: variant = .ns150la; bitrate = 4_000_000
-        case .ns150gx25: variant = .ns150gx25; bitrate = 4_000_000
+        case .ns150gx25: variant = .ns150gx25; bitrate = 2_500_000
         default: variant = .standard; bitrate = 3_500_000
         }
         return .init(width: width, height: height, fps: 30, bitrate: bitrate,
