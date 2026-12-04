@@ -294,7 +294,7 @@ final class TailingConnection: @unchecked Sendable {
                 if isZeeho && name == "TL-DASH-V2" {
                     throw TailingError.protocolFailure(CWL("目标报告台铃 TL-DASH-V2，请检查仪表配置"))
                 }
-                if !isZeeho && name != "TL-DASH-V2" {
+                if !isZeeho && name != "TL-DASH-V2" && !name.hasPrefix("EASYCONN") {
                     throw TailingError.protocolFailure(CWL("目标能力不是已支持的 TL-DASH-V2"))
                 }
                 condition.lock(); let identity = self.identity; condition.unlock()
