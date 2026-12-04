@@ -25,9 +25,22 @@ enum ZeehoVideoMode: Int, CaseIterable, Sendable {
 
 enum ZeehoCanvas: Int, CaseIterable, Sendable {
     case wide = 0, compatible = 1
-    var title: String { self == .wide ? "全宽 1600×770" : "兼容 800×480" }
+    /// 三阳哈士奇 2022 款（EASYCONN_5G）：仪表媒体协商上报 800×352。
+    /// 让 CarPlay 直接以此尺寸出画面，可省掉整帧缩放，长时间投放更稳。
+    case husky = 2
+    var title: String {
+        switch self {
+        case .wide: return "全宽 1600×770"
+        case .compatible: return "兼容 800×480"
+        case .husky: return "哈士奇 800×352（不缩放）"
+        }
+    }
     var size: InstrumentFrameSize {
-        self == .wide ? InstrumentFrameSize(width: 1600, height: 770) : InstrumentFrameSize(width: 800, height: 480)
+        switch self {
+        case .wide: return InstrumentFrameSize(width: 1600, height: 770)
+        case .compatible: return InstrumentFrameSize(width: 800, height: 480)
+        case .husky: return InstrumentFrameSize(width: 800, height: 352)
+        }
     }
 }
 
