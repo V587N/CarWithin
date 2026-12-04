@@ -1,5 +1,6 @@
 import CoreImage
 import Foundation
+import os
 import VideoToolbox
 
 /// Keeps encoding and the instrument's TCP frame requests off the CarPlay receive queue.
@@ -105,6 +106,9 @@ final class ZeehoOutput {
         private var loggedSource = false
         private var lastReply: Double?
         private var sentPicture = false
+        /// 每 30 秒记录一次可用内存、温度与已运行时长，便于长时间投放后定位崩溃原因。
+        private var lastResourceLog = -Double.infinity
+        private var sessionStart = ProcessInfo.processInfo.systemUptime
         private var status = ""
 
         init(queue: DispatchQueue, localAddress: String, targetAddress: String, profile: TailingDisplayProfile,
@@ -443,6 +447,20 @@ final class ZeehoOutput {
                     let rate = Double(counter) / duration
                     onLog(String(format: "极核实际发送 %.1f FPS，目标 %d FPS（%.1f 秒 / %u 帧）",
                                  rate, frameRate.rawValue, duration, counter))
+                    if now - lastResourceLog >= 30 {
+                        lastResourceLog = now
+                        let availableMB = Double(os_proc_available_memory()) / 1_048_576.0
+                        let thermal: String
+                        switch ProcessInfo.processInfo.thermalState {
+                        case .nominal: thermal = "正常"
+                        case .fair: thermal = "偏热"
+                        case .serious: thermal = "过热"
+                        case .critical: thermal = "危险"
+                        @unknown default: thermal = "未知"
+                        }
+                        onLog(String(format: "运行状态：可用内存 %.0f MB · 温度 %@ · 已运行 %.0f 分钟",
+                                     availableMB, thermal, (now - sessionStart) / 60))
+                    }
                     if isRelaying {
                         relayCondition.lock()
                         let inputs = relayInputFrames
