@@ -84,6 +84,10 @@ final class PxcConnection: @unchecked Sendable {
     private var pendingFrameRequests = 0
     private var negotiated = MediaSize(width: 800, height: 384, fps: 30)
     private var framesSent = 0
+    /// 控制通道保活定时器。MOTO-HUB 的 EasyConn 实现固定每 2 秒发一次 0x70000000；
+    /// 部分老固件（实测三阳 2022 款 EASYCONN_5G-00883F / sdk 0.9.15.1）在控制通道静默
+    /// 约 7 秒后会主动 RST 视频连接，因此这里对齐上游行为，主动发心跳。
+    private var heartbeatTimer: DispatchSourceTimer?
 
     init(localIP: String, targetIP: String, phone: TailingPhoneInfo, dashboard: String,
          identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
@@ -370,6 +374,7 @@ final class PxcConnection: @unchecked Sendable {
         case Command.channelControl:
             try reply(socket, request, payload: Data())
             if variant.usesWakeProbe { log("\(dashboard) 主控制通道握手 0x00010000 → 0x00010001") }
+            startControlHeartbeat(socket)
         case Command.channelData:
             try reply(socket, request, payload: Data())
             guard variant == .ns125la else { break }
@@ -403,6 +408,9 @@ final class PxcConnection: @unchecked Sendable {
             try reply(socket, request, payload: try Self.queryTimeReply())
         case Command.heartbeat:
             try reply(socket, request, payload: Data())
+        case Command.heartbeat &+ 1:
+            // 仪表对自己发出的保活回执，不再回应，避免往返循环。
+            break
         case Command.phoneCapabilities where variant.usesWakeProbe,
              Command.queryStatus where variant.usesWakeProbe,
              Command.queryWeather where variant.usesWakeProbe:
@@ -421,6 +429,40 @@ final class PxcConnection: @unchecked Sendable {
                 log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
             }
         }
+    }
+
+    /// 控制通道保活：每 2 秒主动发一次 0x70000000。
+    /// 对齐 MOTO-HUB（ridedaemon）的 EasyConn 实现，仪表侧对静默会话有约 7 秒的看门狗。
+    private func startControlHeartbeat(_ socket: TailingSocket) {
+        condition.lock()
+        let alreadyRunning = heartbeatTimer != nil || closed
+        condition.unlock()
+        guard !alreadyRunning else { return }
+
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue(label: "com.hanlin.tailing.pxc.heartbeat"))
+        var identifier: UInt32 = 10
+        timer.schedule(deadline: .now() + 2, repeating: 2)
+        timer.setEventHandler { [weak self, weak socket] in
+            guard let self, let socket else { return }
+            do {
+                try socket.write(TailingProtocol.control(Command.heartbeat, identifier: identifier))
+                identifier &+= 1
+            } catch {
+                self.log("\(self.dashboard) 控制心跳发送失败：\(error.localizedDescription)")
+            }
+        }
+
+        condition.lock()
+        if closed {
+            condition.unlock()
+            timer.resume()
+            timer.cancel()
+            return
+        }
+        heartbeatTimer = timer
+        condition.unlock()
+        timer.resume()
+        log("\(dashboard) 控制通道心跳已启动（每 2 秒）")
     }
 
     private func travelClockReply(_ socket: TailingSocket, _ request: TailingProtocol.Control) throws {
@@ -718,6 +760,8 @@ final class PxcConnection: @unchecked Sendable {
         condition.lock()
         if closed { condition.unlock(); return }
         closed = true
+        heartbeatTimer?.cancel()
+        heartbeatTimer = nil
         p2cChannel = nil
         pendingSwitchFront = false
         let sockets = resources
