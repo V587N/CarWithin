@@ -282,9 +282,12 @@ final class TailingConnection: @unchecked Sendable {
             case 0x10690 where isZeeho, 0x10780 where isZeeho:
                 // 极核上报 FTP 速率和运行日志，投屏会话只确认收到。
                 break
-            case 0x103e0 where isZeeho:
-                // 0x103e1 是收件确认。序列号校验结果使用独立命令。
-                log(CWL("极核收到序列号校验请求，等待仪表继续媒体协商"))
+            case 0x103e0, 0x104a0, 0x104c0:
+                // 抓包确认：这三条命令仪表都会立即等待 cmd+1 的空确认，
+                // 不回则仪表主动关闭 10922 会话（EASYCONN_5G 实测）。
+                // 0x104a0 携带 ctrlPort/dataPort/pwd，0x104c0 携带 OTA 文件清单。
+                logInput(String(format: "会话控制 0x%08x（已回空确认）", request.command), request.payload)
+                break
             case 0x10010:
                 let object = try TailingProtocol.object(request.payload)
                 guard let name = object["HUName"] as? String, !name.isEmpty, name.utf8.count <= 128,
