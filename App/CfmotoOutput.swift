@@ -188,7 +188,10 @@ final class CfmotoOutput {
                             let ready = queue.sync { latest != nil }
                             if waivablePullDelay {
                                 if !ready {
-                                    try conn.sendEmptyFrame()
+                                    // 2025 款新大洲本田仪表要求每次拉帧都回（含零长度空帧）；
+                                    // 但 2022 款三阳 EASYCONN_5G（sdk 0.9.15.1）实测在持续收到
+                                    // 空帧约 7 秒后会 RST 视频连接。MOTO-HUB 在同一台仪表上是
+                                    // 通过“丢弃未就绪的拉帧请求”稳定跑过 60 秒的，这里对齐该行为。
                                     continue
                                 }
                                 while active {
