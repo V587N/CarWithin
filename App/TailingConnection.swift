@@ -277,7 +277,7 @@ final class TailingConnection: @unchecked Sendable {
             switch request.command {
             case 0x10430 where qianjiang, 0x10630 where qianjiang:
                 break
-            case 0x10000, 0x20000, 0x10740, 0x10040, 0x70000000:
+            case 0x10000, 0x10030, 0x20000, 0x10740, 0x10040, 0x70000000:
                 break
             case 0x10690 where isZeeho, 0x10780 where isZeeho:
                 // 极核上报 FTP 速率和运行日志，投屏会话只确认收到。
